@@ -166,7 +166,7 @@ async function callLlm(agent, message, contextDocs) {
   }
   if (provider === 'gemini') {
     // Google AI Studio free key, via Gemini's OpenAI-compatible endpoint.
-    const model = modelFor('gemini', 'gemini-2.0-flash');
+    const model = modelFor('gemini', 'gemini-3.8-flash');
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, { role: 'user', content: message }], temperature: 0.3 }) });
     if (!r.ok) throw new Error(`Gemini ${r.status}: ${await r.text()}`);
     const j = await r.json();

@@ -166,11 +166,23 @@ async function callLlm(agent, message, contextDocs) {
   }
   if (provider === 'gemini') {
     // Google AI Studio free key, via Gemini's OpenAI-compatible endpoint.
+    // The free tier often returns 503 "high demand" — retry a few times before giving up.
     const model = modelFor('gemini', 'gemini-3.8-flash');
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, { role: 'user', content: message }], temperature: 0.3 }) });
-    if (!r.ok) throw new Error(`Gemini ${r.status}: ${await r.text()}`);
-    const j = await r.json();
-    return j.choices?.[0]?.message?.content || '';
+    let lastErr;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, { role: 'user', content: message }], temperature: 0.3 }) });
+      if (r.ok) {
+        const j = await r.json();
+        return j.choices?.[0]?.message?.content || '';
+      }
+      lastErr = new Error(`Gemini ${r.status}: ${await r.text()}`);
+      if ((r.status === 503 || r.status === 429) && attempt < 2) {
+        await new Promise(res => setTimeout(res, attempt === 0 ? 1500 : 3000));
+        continue;
+      }
+      throw lastErr;
+    }
+    throw lastErr;
   }
   throw new Error('No LLM provider configured');
 }

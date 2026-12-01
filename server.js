@@ -1,8 +1,9 @@
 // Weavra — deployable backend
 // Node 20+ / Express, JSON-file persistence, provider-agnostic LLM layer.
-// Providers: OpenAI, Anthropic, Cohere via env vars. No key => DEMO MODE
+// Providers: OpenAI, Anthropic, Cohere, Gemini via env vars. No key => DEMO MODE
 // (grounded answers built from seeded knowledge, clearly labelled, never
-// pretending to be live AI).
+// pretending to be live AI). Gemini uses Google's free AI Studio key through
+// its OpenAI-compatible endpoint, so no paid key is needed.
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -16,6 +17,7 @@ function modelFor(provider, fallback) {
   if (provider === 'openai') return process.env.OPENAI_MODEL || fallback;
   if (provider === 'anthropic') return process.env.ANTHROPIC_MODEL || fallback;
   if (provider === 'cohere') return process.env.COHERE_MODEL || fallback;
+  if (provider === 'gemini') return process.env.GEMINI_MODEL || fallback;
   return fallback;
 }
 function llmProvider() {
@@ -25,6 +27,7 @@ function llmProvider() {
   if (LLM_PROVIDER_ENV) return LLM_PROVIDER_ENV;
   if (process.env.ANTHROPIC_API_KEY && !process.env.OPENAI_API_KEY) return 'anthropic';
   if (process.env.COHERE_API_KEY && !process.env.OPENAI_API_KEY && !process.env.ANTHROPIC_API_KEY) return 'cohere';
+  if (process.env.GEMINI_API_KEY && !process.env.OPENAI_API_KEY && !process.env.ANTHROPIC_API_KEY && !process.env.COHERE_API_KEY) return 'gemini';
   return 'openai';
 }
 function llmKey() {
@@ -32,6 +35,7 @@ function llmKey() {
   if (p === 'openai') return process.env.OPENAI_API_KEY || '';
   if (p === 'anthropic') return process.env.ANTHROPIC_API_KEY || '';
   if (p === 'cohere') return process.env.COHERE_API_KEY || '';
+  if (p === 'gemini') return process.env.GEMINI_API_KEY || '';
   return '';
 }
 const LIVE = () => Boolean(llmProvider() && llmKey());
@@ -159,6 +163,14 @@ async function callLlm(agent, message, contextDocs) {
     if (!r.ok) throw new Error(`Cohere ${r.status}: ${await r.text()}`);
     const j = await r.json();
     return j.message?.content?.map(c => c.text || '').join('') || '';
+  }
+  if (provider === 'gemini') {
+    // Google AI Studio free key, via Gemini's OpenAI-compatible endpoint.
+    const model = modelFor('gemini', 'gemini-2.0-flash');
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, { role: 'user', content: message }], temperature: 0.3 }) });
+    if (!r.ok) throw new Error(`Gemini ${r.status}: ${await r.text()}`);
+    const j = await r.json();
+    return j.choices?.[0]?.message?.content || '';
   }
   throw new Error('No LLM provider configured');
 }
